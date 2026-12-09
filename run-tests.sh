@@ -41,5 +41,5 @@ export JEST_JUNIT_OUTPUT_NAME="junit.xml"
 npm test -- --ci --reporters=default --reporters=jest-junit
 
 echo "=================================="
-echo " Tous les tests sont réussis ! "
+echo " Tous les tests sont réussis"
 echo "=================================="
