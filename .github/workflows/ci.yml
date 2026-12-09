@@ -58,3 +58,60 @@ jobs:
         with:
           name: rapport-tests
           path: test-results/junit.xml
+
+   build:
+    name: Construire et publier l'image Docker
+    runs-on: ubuntu-latest
+
+    # Le build attend la réussite des tests
+    needs: tests
+
+    # On publie uniquement lors d'un push
+    # Pas lors d'une Pull Request
+    if: github.event_name == 'push'
+
+    # Autorisations nécessaires pour publier sur GHCR
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+
+      # 1. Récupérer le code
+      - name: Recuperer le code
+        uses: actions/checkout@v4
+
+      # 2. Préparer Docker Buildx
+      - name: Configurer Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 3. Se connecter à GitHub Container Registry
+      - name: Connexion a GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 4. Générer automatiquement les tags
+      - name: Generer les tags Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value={{branch}}-{{sha}}
+
+      # 5. Construire et publier l'image
+      - name: Construire et publier l'image Docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+          # Cache des couches Docker
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
