@@ -1,0 +1,43 @@
+
+name: Tests automatises
+
+# Déclenche le workflow lorsqu'on pousse du code
+# ou lorsqu'une Pull Request est créée
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    name: Executer les tests
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # 1. Recuperer le code du depot
+      - name: Recuperer le code
+        uses: actions/checkout@v4
+
+      # 2. Installer Node.js
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 3. Installer les dependances
+      - name: Installer les dependances
+        run: npm ci
+
+      # 4. Executer notre script de tests
+      - name: Lancer les tests
+        run: bash run-tests.sh
+
+      # 5. Enregistrer le rapport XML
+      - name: Publier le rapport JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests-frontend
+          path: test-results/junit.xml
+          if-no-files-found: warn
