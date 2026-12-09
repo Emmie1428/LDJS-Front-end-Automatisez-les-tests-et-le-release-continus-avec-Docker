@@ -59,33 +59,73 @@ jobs:
           name: rapport-tests
           path: test-results/junit.xml
 
-  build:
-    name: Construire et publier l'image Docker
+  release:
+    name: Generer une release
     runs-on: ubuntu-latest
 
-    # Le build attend la réussite des tests
     needs: tests
 
-    # On publie uniquement lors d'un push
-    # Pas lors d'une Pull Request
-    if: github.event_name == 'push'
+    # Release uniquement sur main
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
 
-    # Autorisations nécessaires pour publier sur GHCR
+    # Autorisations pour créer une release GitHub
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+
+    # Informations transmises aux autres jobs
+    outputs:
+      version: ${{ steps.semantic.outputs.new_release_version }}
+      published: ${{ steps.semantic.outputs.new_release_published }}
+
+    steps:
+
+      # 1. Récupérer tout l'historique Git
+      - name: Recuperer le code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 2. Installer Node.js
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 3. Exécuter semantic-release
+      - name: Generer la release
+        id: semantic
+        uses: cycjimmy/semantic-release-action@v8
+        with:
+          semantic_version: 25
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Construire et publier Docker
+    runs-on: ubuntu-latest
+
+    needs:
+      - tests
+      - release
+
+    # Autoriser le build si la release a réussi
+    # ou si elle a été ignorée sur une autre branche
+    if: ${{ always() && github.event_name == 'push' && needs.tests.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+
     permissions:
       contents: read
       packages: write
 
     steps:
 
-      # 1. Récupérer le code
       - name: Recuperer le code
         uses: actions/checkout@v4
 
-      # 2. Préparer Docker Buildx
       - name: Configurer Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # 3. Se connecter à GitHub Container Registry
       - name: Connexion a GHCR
         uses: docker/login-action@v3
         with:
@@ -93,7 +133,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 4. Générer automatiquement les tags
       - name: Generer les tags Docker
         id: meta
         uses: docker/metadata-action@v5
@@ -101,9 +140,9 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value={{branch}}-{{sha}}
+            type=raw,value=${{ needs.release.outputs.version }},enable=${{ needs.release.outputs.published == 'true' }}
 
-      # 5. Construire et publier l'image
-      - name: Construire et publier l'image Docker
+      - name: Construire et publier l'image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -111,7 +150,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-          # Cache des couches Docker
           cache-from: type=gha
           cache-to: type=gha,mode=max
