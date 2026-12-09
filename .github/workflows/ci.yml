@@ -1,43 +1,60 @@
 
-name: Tests automatises
+name: CI - Tests automatises
 
-# Déclenche le workflow lorsqu'on pousse du code
-# ou lorsqu'une Pull Request est créée
+# Déclenchement du workflow
 on:
   push:
   pull_request:
 
+# Variables communes
+env:
+  NODE_VERSION: 22
+
+# Permissions minimales nécessaires
+permissions:
+  contents: read
+  checks: write
+
 jobs:
+
   tests:
-    name: Executer les tests
+    name: Tests de l'application
     runs-on: ubuntu-latest
 
     steps:
 
-      # 1. Recuperer le code du depot
+      # 1. Récupération du code
       - name: Recuperer le code
         uses: actions/checkout@v4
 
-      # 2. Installer Node.js
+      # 2. Installation de Node.js et activation du cache npm
       - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
-      # 3. Installer les dependances
+      # 3. Installation des dépendances
       - name: Installer les dependances
         run: npm ci
 
-      # 4. Executer notre script de tests
-      - name: Lancer les tests
+      # 4. Exécution du script adapté au projet
+      - name: Executer les tests
         run: bash run-tests.sh
 
-      # 5. Enregistrer le rapport XML
-      - name: Publier le rapport JUnit
-        if: always()
+      # 5. Affichage du rapport de tests dans GitHub
+      - name: Publier le rapport des tests
+        if: ${{ always() && hashFiles('test-results/junit.xml') != '' }}
+        uses: dorny/test-reporter@v3
+        with:
+          name: Rapport des tests
+          path: test-results/junit.xml
+          reporter: jest-junit
+
+      # 6. Conservation du rapport en tant qu'artefact
+      - name: Sauvegarder le rapport XML
+        if: ${{ always() && hashFiles('test-results/junit.xml') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: rapport-tests-frontend
+          name: rapport-tests
           path: test-results/junit.xml
-          if-no-files-found: warn
