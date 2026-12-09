@@ -59,7 +59,7 @@ jobs:
           name: rapport-tests
           path: test-results/junit.xml
 
-   build:
+  build:
     name: Construire et publier l'image Docker
     runs-on: ubuntu-latest
 
